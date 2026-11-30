@@ -719,33 +719,6 @@ Phần bổ sung này ghi nhận các module và thông số đã triển khai t
 
 ### 14.5. Bộ lệnh Serial, NVS & Telemetry `10 Hz`
 
-- **Lệnh tọa độ & dạy điểm:** `fk`, `save 1`..`save 20` (NVS `"waypoints"`, `SavedPointStore v1`), `points`, `home`, `stand` (`anglesToRaw(0, 90, 0, 0)`), `ik X Y Z [P]` (alias `tcp`), `pick X1 Y1 Z1 X2 Y2 Z2 [P1 [P2]]`, `pick A to B`, `torque on|off`, `grip open|close|<raw>`.
+- **Lệnh tọa độ & dạy điểm:** `fk`, `save 1`..`save 20` (NVS `"waypoints"`, `SavedPointStore v1`), `points`, `home`, `stand` (`anglesToRaw(0, 90, 0, 0)`), `ik X Y Z [P]` (alias `tcp`), `pick X1 Y1 Z1 X2 Y2 Z2 [P1 [P2]]`, `pick A to B`, `torque on|off`, `grip open|close|service|<raw>` (`service` mở `1023` tương đương nút `B`).
 - **Telemetry & chẩn đoán lỗi:** `Auto` in bảng đôi mỗi `100 ms` (`X, Y, Z, Pitch` song song `Raw, ErrMax, AgeMax, Vmin, Load, Fail, St`); `Auto` retry đọc feedback `1` lần khi quá hạn mà `valid && state == 0`; `jointFault()` in snapshot cả 5 servo. Gamepad không ở trung tính sẽ hủy `Auto` (`manual override`).
 
-### 14.6. Lệnh kiểm thử cập nhật & cấu hình YAML bổ sung
-
-```powershell
-g++ -std=c++17 -Itest/host -Iinclude test/host/control_test.cpp src/Kinematics.cpp -o .pio/control_test.exe
-.\.pio\control_test.exe
-pio run
-```
-
-```yaml
-# Phần bổ sung thực tế áp dụng trên firmware hiện hành (giữ nguyên YAML mục 10 để đối chiếu thiết kế gốc)
-implemented_update:
-  uart_gpio: {tx: 13, rx: 14, baud: 1000000}
-  nvs_config_version: 6
-  nvs_waypoints_key: waypoints
-  nvs_waypoints_max: 20
-  gripper_normal_range: [350, 800]
-  gripper_contact_load: 250
-  gripper_squeeze_extra: 20
-  gripper_soft_lead_cap: 55
-  auto_speed_factor: 0.65
-  auto_reach_tolerance_raw: 14.0
-  feedback_max_age_ms: 450
-  telemetry_period_ms: 100
-  ik_enabled: true
-  pick_and_place_steps: 6
-  auto_report_dir: RESULT
-```

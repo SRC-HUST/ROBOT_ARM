@@ -80,9 +80,6 @@ Test controller thật với bus giả: boot ngoài giới hạn ứng dụng, c
 ---
 
 ## Cập nhật mới: Động học (FK/IK), Pick & Place, Chống lỗi & Auto Report
-
-Phần dưới đây mô tả các mở rộng mới nhất đã tích hợp vào `include/RobotConfig.h`, `include/Kinematics.h`, `src/Kinematics.cpp`, `src/ArmControl.cpp` và `monitor/filter_auto_report.py`.
-
 ### Thay đổi cấu hình & thông số vận hành (`RobotConfig.h` / NVS v6)
 - **Dải kẹp & cảm nhận tải hiện hành:** cập nhật `StoredConfig` lên `version = 6` với dải kẹp `350..800` (`gripperClosed = 350`, `gripperOpen = 800`), `gripperContactLoad = 250`, `gripperContactSamples = 2`, `gripperClosingSpeed = 120 raw/s` và ép thêm `gripperSqueezeExtra = 20 raw` khi khóa vật (`GRIP LOCKED load=... threshold=250 holdRaw=...`).
 - **Thông số Auto & giao tiếp UART:** `feedbackMaxAge = 450 ms`, `autoSpeedFactor = 0.65f`, `autoReachTolerance = 14.0f raw`, `autoTelemetryPeriodMs = 100 ms` (`10 Hz`), `maxSavedPoints = 20`, tư thế chuẩn `homeX = 190.0, homeY = 0.0, homeZ = 120.0, homePitch = -45.0`.
@@ -107,20 +104,12 @@ Phần dưới đây mô tả các mở rộng mới nhất đã tích hợp và
 - **Chống võng giữa chặng (`isSegmentClearFK`):** kiểm tra FK tại 3 điểm trung gian (`u = 0.25, 0.50, 0.75`) trên cả 5 đoạn; tự nâng hành trình lên `+75 mm` nếu đoạn `Lift -> Hover Place` võng `> 15 mm` khi xoay `Pitch` lớn, và từ chối quỹ đạo nếu võng dưới `min(z1, z2) - 8 mm`.
 - **Giữ vật cứng & chống kẹt mềm (`PPState::Gripping`):** bỏ qua check sai số kẹp `ID6` trong `PP 3/6..5/6` (`holdingObjectInPP`); khi đóng kẹp giữ `softLeadFloor = feedback[4].position - 55` để vật mềm/kẹt nhẹ (`abs(load) < 250`) không gây `persistent following error`, và chốt tại `measured - 20` khi hết bước (`[PICK & PLACE GRIP CLAMP]`).
 
-### Lệnh Console mới & Xuất báo cáo `RESULT/`
+### Lệnh Console mới
 - `fk`: in tọa độ Đề-các `(X, Y, Z, Pitch)`, hệ trụ `(Theta1, R, Z)` và raw 5 servo.
 - `torque off` / `torque on`: ngắt lực để dắt tay tự do (Free-move, nhớ đỡ tay) hoặc khóa lại đúng vị trí thực không giật.
 - `save 1`..`save 20` & `points`: lưu và xem lại tối đa 20 điểm FK trong NVS (key `"waypoints"`).
 - `home` / `stand`: về tư thế làm việc `(190.0, 0.0, 120.0, P=-45.0°)` hoặc dựng thẳng đứng lên trời `anglesToRaw(0, 90, 0, 0)` (`Z=408.5 mm, P=90°`).
 - `ik X Y Z [P]` / `tcp X Y Z [P]`: giải `solveIKAdaptive` và chạy Auto tới điểm đích.
 - `pick X1 Y1 Z1 X2 Y2 Z2 [P1 [P2]]` / `pick A to B`: chạy chuỗi Pick & Place 6 bước (phát cảnh báo `[PICK WARN]` khi gắp thấp `< 35 mm` với pitch nông `< 50°`, pitch bị chỉnh `> 8°`, hoặc quay đế lớn từ vị trí thấp).
-- `grip open` / `grip close` / `grip <raw>`: điều khiển kẹp từ console khi đang ở `Manual` trung tính.
+- `grip open` / `grip close` / `grip service` / `grip <raw>`: mở `800`, đóng `350` có cảm nhận tải (giống nút `A`), mở bảo trì `1023` để tháo càng (giống nút `B`), hoặc đặt vị trí raw khi đang ở `Manual` trung tính (`grip service` cần đưa về `<= 800` trước khi chạy `Auto`).
 - `arm`: kiểm tra điều kiện an toàn, tách rõ thông báo từ chối và làm mới feedback trước khi kích hoạt.
-- **Telemetry & báo cáo tự động:** khi chạy `Auto`, bảng đôi `(X, Y, Z, Pitch)` + thông số debug (`Raw, ErrMax, AgeMax, Vmin, Load, Fail, St`) in mỗi `100 ms`; filter [monitor/filter_auto_report.py](monitor/filter_auto_report.py) trên `pio device monitor` tự lưu thành file `.txt` (đọc bằng Notepad) vào thư mục `RESULT/`.
-
-### Kiểm tra phần mềm (đã bổ sung link `src/Kinematics.cpp`)
-```powershell
-g++ -std=c++17 -Itest/host -Iinclude test/host/control_test.cpp src/Kinematics.cpp -o .pio/control_test.exe
-.\.pio\control_test.exe
-pio run
-```

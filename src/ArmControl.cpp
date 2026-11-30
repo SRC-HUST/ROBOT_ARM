@@ -914,30 +914,41 @@ void command(char *line) {
     }
     return true;
   };
+  auto setManualGrip = [&](bool service, bool closing, float goal, bool sense) {
+    gripService = service;
+    gripClosing = closing;
+    gripGoal = goal;
+    gripping = true;
+    gripSenseActive = sense;
+    gripLoadHits = 0;
+  };
   if (!strcmp(line, "grip open")) {
     if (!requireManualGrip()) return;
-    gripService = false; gripClosing = false; gripGoal = gripperOpen; gripping = true;
-    gripSenseActive = false; gripLoadHits = 0;
+    setManualGrip(false, false, gripperOpen, false);
     Serial.printf("Gripper opening to %d\r\n", gripperOpen); return;
   }
   if (!strcmp(line, "grip close")) {
     if (!requireManualGrip()) return;
-    gripService = false; gripClosing = true; gripGoal = gripperClosed; gripping = true;
-    gripSenseActive = true; gripLoadHits = 0;
+    setManualGrip(false, true, gripperClosed, true);
     Serial.printf("Gripper closing to %d with contact load sensing\r\n", gripperClosed); return;
+  }
+  if (!strcmp(line, "grip service")) {
+    if (!requireManualGrip()) return;
+    setManualGrip(true, false, gripperService, false);
+    Serial.printf("Gripper opening to service position %d (run 'grip open' or 'grip close' before Auto)\r\n",
+                  gripperService);
+    return;
   }
   float gRaw; char gExtra;
   if (sscanf(line, "grip %f %c", &gRaw, &gExtra) == 1 && isfinite(gRaw)) {
     if (!requireManualGrip()) return;
-    gripService = false;
-    gripGoal = clamp(gRaw, (float)lowerLimit(4), (float)upperLimit(4));
-    gripClosing = gripGoal < target[4];
-    gripping = true; gripSenseActive = false; gripLoadHits = 0;
+    const float clampedGoal = clamp(gRaw, (float)lowerLimit(4), (float)upperLimit(4));
+    setManualGrip(false, clampedGoal < target[4], clampedGoal, false);
     Serial.printf("Gripper target set to %.1f\r\n", gripGoal); return;
   }
 
   Serial.printf("Unknown command: '%s' (len=%u)\r\n", line, unsigned(strlen(line)));
-  Serial.println("Commands: status | fk | home | stand | save [1..20] | points | ik X Y Z [P] | pick X1 Y1 Z1 X2 Y2 Z2 [P1 [P2]] | pick A to B | grip open|close | move J1 J2 J3 J4 G | torque on|off | stop | arm | disarm | scan");
+  Serial.println("Commands: status | fk | home | stand | save [1..20] | points | ik X Y Z [P] | pick X1 Y1 Z1 X2 Y2 Z2 [P1 [P2]] | pick A to B | grip open|close|service | move J1 J2 J3 J4 G | torque on|off | stop | arm | disarm | scan");
 }
 void sanitizeAndDispatch(char *raw, size_t rawLen) {
   size_t w = 0;

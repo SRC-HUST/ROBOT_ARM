@@ -104,6 +104,16 @@ int main() {
     assert(gripping && !gripSenseActive && gripGoal==800);
     ticks(150);
     assert(!gripping && target[4]==800);
+    cmd("grip service");
+    assert(gripService && gripping && !gripSenseActive && gripGoal==1023);
+    ticks(150);
+    assert(!gripping && gripService && target[4]==1023);
+    cmd("home"); // Auto rejects starting while ID6 is in 1023 service mode.
+    assert(source==Source::Manual);
+    cmd("grip open");
+    assert(!gripService && gripping && gripGoal==800);
+    ticks(150);
+    assert(!gripping && !gripService && target[4]==800);
   }
   armGamepadDisconnected(); ticks(40); assert(source==Source::Hold);
   before=target[0];

@@ -1,0 +1,313 @@
+ESP32-S3 USB Host – Xbox 360/XInput Controller Identification Notes
+=====================================================================
+
+Date: 2026-09-23
+Purpose:
+- Technical handoff for an AI coding agent/workspace.
+- Goal: use ESP32-S3 native USB Host to enumerate and read a wired USB gamepad that Windows recognizes as an Xbox 360 Controller.
+- No ESP32-S3 USB host application has been written yet.
+
+1. OBSERVED WINDOWS INFORMATION
+-------------------------------
+
+Gamepad behavior:
+- The controller is a Chinese third-party gamepad.
+- Windows Device Manager recognizes it as:
+  "Xbox 360 Controller for Windows"
+- Browser Gamepad Tester recognizes it as:
+  "Xbox 360 Controller"
+  "XInput STANDARD GAMEPAD"
+
+Hardware IDs:
+- USB\VID_045E&PID_028E&REV_0572
+
+Decoded:
+- VID  = 0x045E
+- PID  = 0x028E
+- REV  = 0x0572
+
+Compatible IDs reported by Windows:
+- USB\COMPAT_VID_045E&Class_FF&SubClass_5D&Prot_01
+- USB\COMPAT_VID_045E&Class_FF&SubClass_5D
+- USB\COMPAT_VID_045E&Class_FF
+- USB\Class_FF&SubClass_5D&Prot_01
+- USB\Class_FF&SubClass_5D
+- USB\Class_FF
+
+Windows device class:
+- XnaComposite
+
+Device instance path:
+- USB\VID_045E&PID_028E\6&2DD52E64&0&1
+
+Windows service:
+- xusb22
+
+UsbTreeView result:
+- UsbTreeView becomes "Not Responding" when the controller is connected.
+- The controller itself continues to work normally in Windows.
+- Therefore a complete raw USB descriptor dump is currently unavailable.
+
+2. WHAT CAN ALREADY BE CONCLUDED
+--------------------------------
+
+The important line is:
+
+  USB\Class_FF&SubClass_5D&Prot_01
+
+According to Microsoft's documentation for USB Plug and Play identifiers,
+the Class/SubClass/Protocol values in compatible IDs are derived from the
+USB interface descriptor fields:
+
+- bInterfaceClass
+- bInterfaceSubClass
+- bInterfaceProtocol
+
+Therefore Windows has observed an interface with:
+
+- bInterfaceClass    = 0xFF
+- bInterfaceSubClass = 0x5D
+- bInterfaceProtocol = 0x01
+
+0xFF is the USB "Vendor Specific" class.
+
+This means the controller is NOT presenting its main Xbox controller
+interface as a normal USB HID interface (HID class would be 0x03).
+
+The device also uses:
+- VID:PID = 045E:028E
+
+045E is Microsoft's USB VID, and 028E is the well-known Xbox 360 wired
+controller product ID used by Xbox 360-compatible/XInput devices.
+
+Windows binds the device to:
+- service: xusb22
+- class: XnaComposite
+
+Together with the XInput result in the browser, this is very strong evidence
+that the controller is emulating the wired Xbox 360/XUSB/XInput protocol.
+
+Practical conclusion:
+
+  Treat this controller as an Xbox 360 wired XInput/XUSB device,
+  not as a generic HID joystick.
+
+3. RELEVANCE TO ESP32-S3
+------------------------
+
+The ESP32-S3 should use its native USB OTG controller in HOST mode.
+
+A generic HID Host example alone is not expected to claim this controller,
+because the relevant interface is vendor-specific:
+
+  FF / 5D / 01
+
+Recommended architecture:
+
+  ESP32-S3 USB Host
+        |
+        +-- enumerate device
+        +-- read device/configuration/interface/endpoint descriptors
+        +-- detect VID:PID 045E:028E and/or interface FF/5D/01
+        +-- open Xbox interrupt endpoints
+        +-- submit periodic interrupt-IN transfers
+        +-- parse Xbox 360 input reports
+        +-- optional later: interrupt/control OUT for LED and vibration
+
+Do NOT port the entire MAX3421E-based USB Host Shield stack.
+
+Instead:
+- use ESP-IDF native USB Host APIs for USB transport/enumeration/transfers
+- use USB_Host_Shield_2.0 XBOXUSB.cpp/.h as a protocol/reference implementation
+
+4. WHAT IS STILL UNKNOWN
+------------------------
+
+The Windows information is sufficient to identify the protocol family with
+high confidence, but it is NOT yet a complete replacement for a descriptor dump.
+
+Still unknown from the current data:
+
+- Device descriptor:
+  - bDeviceClass
+  - bDeviceSubClass
+  - bDeviceProtocol
+  - bMaxPacketSize0
+  - bNumConfigurations
+
+- Configuration descriptor:
+  - bConfigurationValue
+  - bmAttributes
+  - MaxPower
+  - total length
+
+- Exact interface count
+
+- Exact endpoint descriptors:
+  - interrupt IN endpoint address
+  - interrupt OUT endpoint address
+  - wMaxPacketSize
+  - bInterval
+
+- Exact input report length/format of this particular clone
+- Whether it exactly matches the common Xbox 360 20-byte input report
+- Any clone-specific initialization quirks
+
+Therefore the FIRST ESP32-S3 firmware should be an enumeration/debug program,
+not yet a full gamepad driver.
+
+5. FIRST ESP32-S3 TEST FIRMWARE – REQUIRED BEHAVIOR
+---------------------------------------------------
+
+The first firmware should:
+
+1. Initialize ESP-IDF USB Host.
+2. Detect DEVICE ATTACHED.
+3. Open the device.
+4. Print:
+   - USB address
+   - VID/PID
+   - bcdDevice
+   - device class/subclass/protocol
+5. Read and print the full active configuration descriptor.
+6. For every interface print:
+   - interface number
+   - alternate setting
+   - interface class
+   - subclass
+   - protocol
+   - endpoint count
+7. For every endpoint print:
+   - endpoint address
+   - direction IN/OUT
+   - transfer type
+   - wMaxPacketSize
+   - bInterval
+8. Specifically detect:
+   - VID 0x045E / PID 0x028E
+   - or interface FF/5D/01
+9. Do not initially require HID parsing.
+10. Do not initially implement rumble or LED control.
+
+Expected useful log shape:
+
+  Device attached
+  VID: 045E
+  PID: 028E
+
+  Interface 0:
+    Class:    FF
+    SubClass: 5D
+    Protocol: 01
+
+  Endpoint:
+    Address: ...
+    Type: Interrupt
+    Direction: IN
+    MaxPacketSize: ...
+    Interval: ...
+
+  Endpoint:
+    Address: ...
+    Type: Interrupt
+    Direction: OUT
+    MaxPacketSize: ...
+    Interval: ...
+
+Once this descriptor log is available, implement the Xbox input transfer/parser.
+
+6. USB HOST SHIELD REFERENCE
+----------------------------
+
+Project:
+https://github.com/felis/USB_Host_Shield_2.0
+
+Xbox 360 wired USB implementation:
+https://github.com/felis/USB_Host_Shield_2.0/blob/master/XBOXUSB.cpp
+https://github.com/felis/USB_Host_Shield_2.0/blob/master/XBOXUSB.h
+
+The repository README explicitly distinguishes:
+- Xbox 360 wired USB -> XBOXUSB
+- Xbox 360 wireless receiver -> XBOXRECV
+
+This is important: the wired controller should not be treated as the wireless
+receiver protocol.
+
+USB Host Shield's common Xbox code also documents an Xbox data endpoint maximum
+packet size of 32 bytes in its Xbox 360 support code. However the actual
+descriptor from THIS controller should be trusted over assumptions.
+
+7. MICROSOFT / WINDOWS REFERENCE
+--------------------------------
+
+Microsoft Learn – Plug and Play Support / USB compatible IDs:
+https://learn.microsoft.com/en-us/windows-hardware/drivers/hid/plug-and-play-support
+
+Relevant point:
+Windows constructs USB compatible IDs using class/subclass/protocol values
+derived from USB descriptor fields. Therefore the observed Windows ID:
+
+  USB\Class_FF&SubClass_5D&Prot_01
+
+is meaningful evidence of the interface descriptor, not merely a friendly
+Device Manager label.
+
+Microsoft Learn – Identifiers for USB Devices:
+https://learn.microsoft.com/en-us/windows-hardware/drivers/install/identifiers-for-usb-devices
+
+8. REFERENCE DESCRIPTOR EXAMPLE
+-------------------------------
+
+A USB_Host_Shield_2.0 GitHub issue contains an example descriptor dump for an
+Xbox 360 controller with:
+
+- VID 0x045E
+- PID 0x028E
+- one interface
+- two endpoints
+
+Reference:
+https://github.com/felis/USB_Host_Shield_2.0/issues/824
+
+This should only be used as a comparison/reference.
+Do NOT assume every descriptor field of the Chinese clone is identical until
+the ESP32-S3 enumerates it directly.
+
+9. DEVELOPMENT DECISION
+-----------------------
+
+Current confidence:
+
+- Xbox 360/XInput/XUSB-compatible protocol family: HIGH
+- Generic HID device: VERY UNLIKELY
+- Exact endpoint layout of this clone: UNKNOWN until enumeration
+- Exact report layout: likely Xbox 360 compatible, but verify from received data
+
+Best next action:
+
+Write a minimal ESP-IDF ESP32-S3 USB Host descriptor/enumeration logger first.
+After its output confirms the interface and endpoints, implement only the
+interrupt-IN receive path and dump raw packets in hexadecimal while moving
+sticks/pressing buttons.
+
+Then map packet offsets empirically and compare them against XBOXUSB.cpp.
+
+10. IMPORTANT IMPLEMENTATION NOTE
+---------------------------------
+
+Do not identify the device only by VID/PID if avoidable.
+
+A robust driver should preferably support:
+- known Xbox VID/PID matches
+AND/OR
+- compatible Xbox 360 interface signature FF/5D/01
+
+Reason:
+third-party controllers may use different VID/PID values while still speaking
+the Xbox 360 protocol.
+
+For THIS specific controller, however, it already claims Microsoft-compatible:
+- 045E:028E
+- FF/5D/01
+
+so it should be an ideal first target for bringing up the ESP32-S3 host driver.

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCS225 4-DOF Digital Twin &amp; Workspace 3D</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>SCS225 4-DOF Digital Twin</h1>
+        <span id="state-badge" class="badge sim">DEMO 3D</span>
+      </div>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Kết nối ESP32-S3</span>
+          <span id="bus-badge" class="badge">OFFLINE</span>
+        </div>
+        <div class="row">
+          <select id="port-select" title="Chọn cổng COM"></select>
+          <button id="btn-refresh-ports" title="Làm mới cổng COM" style="width:auto">↻</button>
+          <button id="btn-connect" class="primary" style="width:auto; white-space:nowrap">Kết nối</button>
+        </div>
+        <div class="row" style="justify-content: space-between;">
+          <label class="check">
+            <input type="checkbox" id="chk-demo" checked />
+            <span>Mô phỏng 3D độc lập (Demo)</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="chk-poll" checked />
+            <span>Sync 10Hz</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Điều khiển tay máy &amp; Kẹp</span>
+          <span id="telem-mode" class="mono" style="font-size:10px;color:var(--muted)">--</span>
+        </div>
+        <div class="grid-3">
+          <button id="btn-scan">Scan</button>
+          <button id="btn-arm" class="success">Arm</button>
+          <button id="btn-stop" class="danger">Stop</button>
+          <button id="btn-disarm">Disarm</button>
+          <button id="btn-torque-off" class="warn">Torque OFF</button>
+          <button id="btn-torque-on">Torque ON</button>
+        </div>
+        <div class="grid-2">
+          <button id="btn-grip-open">Mở kẹp (800)</button>
+          <button id="btn-grip-close">Đóng cảm tải</button>
+        </div>
+        <div class="row">
+          <input type="range" id="rng-grip" min="350" max="800" step="5" value="800" />
+          <button id="btn-grip-set" style="width:auto; white-space:nowrap">Kẹp <span id="lbl-grip">800</span></button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Click trên 3D &amp; Tọa độ mục tiêu</span>
+        </div>
+        <div class="grid-3">
+          <button id="mode-move" class="active">Click Đi (IK)</button>
+          <button id="mode-pick">Chọn Pick A</button>
+          <button id="mode-place">Chọn Place B</button>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="chk-auto-click" checked />
+          <span>Click vào điểm xanh/vàng là chạy ngay</span>
+        </label>
+        <label class="field">
+          <span>Độ cao lát cắt ngang Z = <b id="lbl-z-slice" class="mono">20</b> mm</span>
+          <input type="range" id="rng-z-slice" min="-40" max="310" step="2" value="20" />
+        </label>
+        <label class="field">
+          <span>Góc Pitch đầu kẹp = <b id="lbl-pitch" class="mono">-40</b>° (âm: chúc xuống)</span>
+          <input type="range" id="rng-pitch" min="-90" max="45" step="1" value="-40" />
+        </label>
+        <div class="grid-4">
+          <label class="field"><span>X (mm)</span><input type="number" id="in-x" value="160" step="2" /></label>
+          <label class="field"><span>Y (mm)</span><input type="number" id="in-y" value="0" step="2" /></label>
+          <label class="field"><span>Z (mm)</span><input type="number" id="in-z" value="20" step="2" /></label>
+          <label class="field"><span>Pitch°</span><input type="number" id="in-p" value="-40" step="1" /></label>
+        </div>
+        <div class="grid-3">
+          <button id="btn-go-ik" class="primary">Chạy tới (IK)</button>
+          <button id="btn-go-home">Home</button>
+          <button id="btn-go-stand">Stand</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Pick &amp; Place 6 bước</span>
+          <span id="lbl-zclear" class="mono" style="font-size:11px;color:var(--accent)">HoverZ: --</span>
+        </div>
+        <div class="grid-4">
+          <label class="field"><span>Pick X1</span><input type="number" id="pp-x1" value="180" step="5" /></label>
+          <label class="field"><span>Pick Y1</span><input type="number" id="pp-y1" value="-60" step="5" /></label>
+          <label class="field"><span>Pick Z1</span><input type="number" id="pp-z1" value="25" step="5" /></label>
+          <label class="field"><span>P1°</span><input type="number" id="pp-p1" value="-50" step="2" /></label>
+          <label class="field"><span>Place X2</span><input type="number" id="pp-x2" value="180" step="5" /></label>
+          <label class="field"><span>Place Y2</span><input type="number" id="pp-y2" value="60" step="5" /></label>
+          <label class="field"><span>Place Z2</span><input type="number" id="pp-z2" value="25" step="5" /></label>
+          <label class="field"><span>P2°</span><input type="number" id="pp-p2" value="-50" step="2" /></label>
+        </div>
+        <div id="pp-status" class="mono" style="font-size:11px;color:var(--muted)">--</div>
+        <button id="btn-run-pp" class="success">Chạy Pick &amp; Place (A → B)</button>
+      </section>
+
+      <section class="card">
+        <div class="card-title"><span>Hiển thị không gian làm việc &amp; Điểm chết</span></div>
+        <div class="grid-2">
+          <label class="check"><input type="checkbox" id="vis-hslice" checked /><span>Lát cắt ngang Z</span></label>
+          <label class="check"><input type="checkbox" id="vis-vslice" /><span>Mặt cắt đứng (R,Z)</span></label>
+          <label class="check"><input type="checkbox" id="vis-cloud" checked /><span>Vỏ 3D &amp; Lõi chết</span></label>
+          <label class="check"><input type="checkbox" id="vis-ghost" checked /><span>Tay máy xem trước</span></label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title"><span>Trạng thái khớp &amp; FK trực tiếp</span></div>
+        <div class="raw-bar">
+          <div class="raw-pill">J1<b id="raw-0">503</b></div>
+          <div class="raw-pill">J2<b id="raw-1">1006</b></div>
+          <div class="raw-pill">J3<b id="raw-2">599</b></div>
+          <div class="raw-pill">J4<b id="raw-3">755</b></div>
+          <div class="raw-pill">Grip<b id="raw-4">800</b></div>
+        </div>
+        <div class="stats-grid" id="fk-stats">
+          <span>X: <b>--</b></span><span>Y: <b>--</b></span>
+          <span>Z: <b>--</b></span><span>R: <b>--</b></span>
+          <span>θ1: <b>--</b></span><span>Pitch: <b>--</b></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Console ESP32</span>
+          <button id="btn-clear-log" style="padding:2px 6px;font-size:10px">Xóa</button>
+        </div>
+        <div id="log-box" class="log-box"></div>
+        <div class="row">
+          <input type="text" id="in-cmd" placeholder="Nhập lệnh: status | fk | scan | bus | save..." />
+          <button id="btn-send-cmd" style="width:auto">Gửi</button>
+        </div>
+      </section>
+    </aside>
+
+    <main class="viewport-wrap">
+      <div id="canvas-host"></div>
+
+      <div class="hud">
+        <div class="hud-box">
+          <div class="legend">
+            <span class="legend-item"><i class="dot" style="background:#22c55e"></i>Đạt đúng Pitch</span>
+            <span class="legend-item"><i class="dot" style="background:#f59e0b"></i>Đạt (Adaptive Pitch)</span>
+            <span class="legend-item"><i class="dot" style="background:#ef4444"></i>Điểm chết (Lõi / Giới hạn)</span>
+            <span class="legend-item"><i class="dot" style="background:#38bdf8"></i>Vỏ tầm với 3D</span>
+          </div>
+          <div id="hover-status" class="hover-status">Rê chuột lên lát cắt ngang Z (hoặc mặt cắt đứng) để xem nghiệm IK &amp; click điều khiển.</div>
+        </div>
+
+        <div class="hud-box" style="max-width:250px">
+          <div style="font-weight:700;margin-bottom:4px">Tọa độ Robot</div>
+          <div class="mono" style="font-size:11px;color:var(--muted)">
+            +X (Đỏ): Phía trước<br/>
+            +Y (Lục): Bên trái<br/>
+            +Z (Lam): Chiều cao (Vai 73.45mm)
+          </div>
+        </div>
+      </div>
+
+      <div class="hint-bar">
+        Kéo chuột trái: Xoay góc nhìn · Cuộn chuột: Phóng to/thu nhỏ · Kéo chuột phải: Di chuyển · Click lên vùng xanh/vàng: Chạy tới điểm
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
